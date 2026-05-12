@@ -1,4 +1,6 @@
 from enum import IntEnum
+import logging
+log = logging.getLogger(__name__)
 
 
 # You can get the enumeration based on integer value, or make comparison
@@ -27,7 +29,7 @@ class Node:
 
     def set_successor(self, successor, direction, length=1):
         self.successors.append((successor, Direction(direction), int(length)))
-        print(f"For Node {self.index}, a successor {self.successors[-1]} is set.")
+        log.debug(f"For Node {self.index}, a successor {self.successors[-1]} is set.")
         return
 
     def get_direction(self, node):

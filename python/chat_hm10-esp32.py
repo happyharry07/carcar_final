@@ -3,7 +3,7 @@ import time
 import sys
 import threading
 
-PORT = 'COM7'
+PORT = 'COM14'
 EXPECTED_NAME = 'sixcar'
 
 def background_listener(bridge):

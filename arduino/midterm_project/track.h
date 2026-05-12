@@ -13,7 +13,7 @@ extern const int IRpin_LL, IRpin_L, IRpin_M, IRpin_R, IRpin_RR;
 #define PWMB MotorR_PWMR
 /*===========================import variable===========================*/
 //
-int ir_thre = 150; 
+int ir_thre = 200; 
 int irState[5];
 // PID state variables
 double lastError = 0;
@@ -22,10 +22,10 @@ int num_of_sum = 0;
 int straight_count = 0;
 
 // PID gain parameters
-double Tp = 200.0;
+double Tp = 190.0;
 double Kp = 60.0;
-double Ki = 40.0;
-double Kd = 20.0;
+double Kd = 40.0;
+double Ki = 20.0;
 
 void IRupdate(int* arr) {
     arr[0] = analogRead(IRpin_LL);
@@ -79,6 +79,13 @@ void MotorWriting(double vL, double vR) {
     analogWrite(PWMB, vR);
 }
 
+void resetPIDState() {
+    lastError = 0;
+    sumError = 0;
+    num_of_sum = 0;
+    straight_count = 0;
+}
+
 // P control Tracking (Proportional control only)
 void trackingP(int* arr) {
     IRupdate(irState);
@@ -110,6 +117,7 @@ void tracking(int* arr) {
     // TODO: find your own parameters!
     double error = IRvalue(irState);
     double dError = error - lastError;
+    // double dError = lastError;
     double powerCorrection;
     
     // Calculate motor speed corrections

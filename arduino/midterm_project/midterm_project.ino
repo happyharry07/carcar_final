@@ -60,25 +60,31 @@ const unsigned long RFID_COOLDOWN_MS = 500;   // 可調：300~800ms 常見
 byte last_uid[10];                            // MFRC522 UID 最長 10 bytes
 byte last_uid_size = 0;
 
+void sendATCommand(const char* command) {
+  Serial3.print(command);
+  waitForResponse("", 1000); 
+}
+
+/**
+ * Helper to check response for specific substrings
+ */
+bool waitForResponse(const char* expected, unsigned long timeout) {
+  unsigned long start = millis();
+  Serial3.setTimeout(timeout);
+  String response = Serial3.readString();
+  if (response.length() > 0) {
+    Serial.print("HM10 Response: ");
+    Serial.println(response);
+  }
+  return (response.indexOf(expected) != -1);
+}
+/*===========================define function===========================*/
+
 /*============setup============*/
-void setup() {
-    Serial.begin(9600);
+void BTsetup() {
     // RFID initial
     SPI.begin();
     mfrc522.PCD_Init();
-    // TB6612 pin
-    pinMode(MotorR_I1, OUTPUT);
-    pinMode(MotorR_I2, OUTPUT);
-    pinMode(MotorL_I3, OUTPUT);
-    pinMode(MotorL_I4, OUTPUT);
-    pinMode(MotorL_PWML, OUTPUT);
-    pinMode(MotorR_PWMR, OUTPUT);
-    // tracking pin
-    pinMode(IRpin_LL, INPUT);
-    pinMode(IRpin_L, INPUT);
-    pinMode(IRpin_M, INPUT);
-    pinMode(IRpin_R, INPUT);
-    pinMode(IRpin_RR, INPUT);
 
     Serial.begin(115200);
     Serial3.begin(115200);
@@ -95,15 +101,15 @@ void setup() {
         Serial3.setTimeout(100);
         delay(100);
 
-        // 2. Force Disconnection
-        // Sending "AT" while connected forces the module to disconnect [2].
-        Serial3.print("AT"); 
-        
-        if (waitForResponse("OK", 800)) {
+    // 2. Force Disconnection
+    // Sending "AT" while connected forces the module to disconnect [2].
+    Serial3.print("AT"); 
+    
+    if (waitForResponse("OK", 800)) {
         Serial.println("HM-10 detected and ready.");
         moduleReady = true;
         break; 
-        } else {
+    } else {
         Serial3.end();
         delay(100);
         }
@@ -140,6 +146,24 @@ void setup() {
     Serial3.begin(9600); // Now the module would use baudrate 9600
     
     Serial.println("Initialization Complete.");
+}
+
+void setup() {
+    // TB6612 pin
+    pinMode(MotorR_I1, OUTPUT);
+    pinMode(MotorR_I2, OUTPUT);
+    pinMode(MotorL_I3, OUTPUT);
+    pinMode(MotorL_I4, OUTPUT);
+    pinMode(MotorL_PWML, OUTPUT);
+    pinMode(MotorR_PWMR, OUTPUT);
+    // tracking pin
+    pinMode(IRpin_LL, INPUT);
+    pinMode(IRpin_L, INPUT);
+    pinMode(IRpin_M, INPUT);
+    pinMode(IRpin_R, INPUT);
+    pinMode(IRpin_RR, INPUT);
+
+    BTsetup();
 
 #ifdef DEBUG
     Serial.println("Start!");
@@ -148,6 +172,7 @@ void setup() {
 /*============setup============*/
 
 /*===========================declare function prototypes===========================*/
+void resetPIDState();
 void Search();    // search graph
 void execute_command(BT_CMD cmd); // Execute a command
 bool receive_command();
@@ -157,6 +182,11 @@ bool same_uid(byte* a, byte sizeA, byte* b, byte sizeB);
 /*===========================declare function prototypes===========================*/
 
 /*===========================define function===========================*/
+int cstate = 0;
+unsigned long last_pid_report_ms = 0;
+const unsigned long PID_REPORT_INTERVAL_MS = 50; // 20Hz，可改 20~100ms
+
+
 void loop() {
     receive_command();
     if (!state)
@@ -165,23 +195,80 @@ void loop() {
         Search();
         // tracking(irState);
     }
-    // static unsigned long t = 0;
-    // if (millis() - t > 200) {
-    //     t = millis();
-    //     Serial3.print("[LOOP] state=");
-    //     Serial3.println(state);
+
+    // if (motion_busy) {
+    //     update_motion();
+    //     return;
     // }
+    
+    // bool current_node_state = is_node();
+
+    // if (current_node_state && !prev_node_state) {
+    //     resetPIDState();
+    //     // start_motion(BACK);
+    //     if (cstate % 28 == 0) start_motion(FRONT);
+    //     else if (cstate % 28 == 1) start_motion(RIGHT);
+    //     else if (cstate % 28 == 2) start_motion(BACK);
+    //     else if (cstate % 28 == 3) start_motion(LEFT);
+    //     else if (cstate % 28 == 4) start_motion(FRONT);
+    //     else if (cstate % 28 == 5) start_motion(BACK);
+    //     else if (cstate % 28 == 6) start_motion(FRONT);
+    //     else if (cstate % 28 == 7) start_motion(LEFT);
+    //     else if (cstate % 28 == 8) start_motion(BACK);
+    //     else if (cstate % 28 == 9) start_motion(RIGHT);
+    //     else if (cstate % 28 == 10) start_motion(FRONT);
+    //     else if (cstate % 28 == 11) start_motion(BACK);
+    //     else if (cstate % 28 == 12) start_motion(FRONT);
+    //     else if (cstate % 28 == 13) start_motion(RIGHT);
+    //     else if (cstate % 28 == 14) start_motion(BACK);
+    //     else if (cstate % 28 == 15) start_motion(FRONT);
+    //     else if (cstate % 28 == 16) start_motion(BACK);
+    //     else if (cstate % 28 == 17) start_motion(RIGHT);
+    //     else if (cstate % 28 == 18) start_motion(FRONT);
+    //     else if (cstate % 28 == 19) start_motion(BACK);
+    //     else if (cstate % 28 == 20) start_motion(FRONT);
+    //     else if (cstate % 28 == 21) start_motion(LEFT);
+    //     else if (cstate % 28 == 22) start_motion(BACK);
+    //     else if (cstate % 28 == 23) start_motion(FRONT);
+    //     else if (cstate % 28 == 24) start_motion(BACK);
+    //     else if (cstate % 28 == 25) start_motion(LEFT);
+    //     else if (cstate % 28 == 26) start_motion(FRONT);
+    //     else if (cstate % 28 == 27) start_motion(BACK);
+    //     // if (cstate % 8 == 0) start_motion(FRONT);
+    //     // else if (cstate % 8 == 1) start_motion(LEFT);
+    //     // else if (cstate % 8 == 2) start_motion(FRONT);
+    //     // else if (cstate % 8 == 3) start_motion(BACK);
+    //     // else if (cstate % 8 == 4) start_motion(FRONT);
+    //     // else if (cstate % 8 == 5) start_motion(RIGHT);
+    //     // else if (cstate % 8 == 6) start_motion(FRONT);
+    //     // else if (cstate % 8 == 7) start_motion(BACK);
+    //     cstate++;
+    // }
+    // else if (!current_node_state){
+    //     tracking(irState);
+    // }
+    
+    // prev_node_state = current_node_state;
+    // // // ---- PID telemetry to Python ----
+    // // if (millis() - last_pid_report_ms >= PID_REPORT_INTERVAL_MS) {
+    // //     last_pid_report_ms = millis();
+
+    // //     // 格式：p,<lastError>,<sumErr>
+    // //     Serial3.print("p,");
+    // //     Serial3.print(lastError, 4);
+    // //     Serial3.print(",");
+    // //     Serial3.print(sumError, 4);
+    // //     Serial3.print(",");
+    // //     Serial3.println(num_of_sum, 4);
+    // // }
+
 }
 
 void Search() {
-    // Serial3.println("in Search()");
-    // Serial3.print("\n");
     // TODO: let your car search graph(maze) according to bluetooth command from computer(python code)
     // 若目前正在執行前一個動作，持續更新就好
     if (motion_busy) {
         update_motion();
-        // Serial3.println("motion busy");
-        // Serial3.print("\n");
         return;
     }
 
@@ -189,7 +276,6 @@ void Search() {
     if (_cmd_queue[0] == NOTHING) {
         tracking(irState);
         prev_node_state = is_node();
-        // Serial3.println("cmd_queue[0] empty");
         return;
     }
 
@@ -201,19 +287,18 @@ void Search() {
     byte* id = rfid(idSize);
 
     if (id != 0) {
-        // Serial3.println("id");
         unsigned long now = millis();
         bool in_cooldown = (now - last_rfid_ms) < RFID_COOLDOWN_MS;
         bool is_same_card = same_uid(id, idSize, last_uid, last_uid_size);
 
         // 條件：不在 cooldown，或是不同卡 -> 允許觸發
         if (!in_cooldown || !is_same_card) {
-            // send "i" + UID + '\n'
             Serial3.print("i");
             for (byte i = 0; i < idSize; i++) {
                 if (id[i] < 0x10) Serial3.print("0");
                 Serial3.print(id[i], HEX);
             }
+            Serial3.println();
             Serial3.println();
 
 #ifdef DEBUG
@@ -225,15 +310,14 @@ void Search() {
             Serial.println();
 #endif
 
-            // like node event: execute + shift queue
-            execute_command(_cmd_queue[0]);
-            shift_queue_after_execute();
+            // // like node event: execute + shift queue
+            // execute_command(_cmd_queue[0]);
+            // shift_queue_after_execute();
 
             // update dedup states
             last_rfid_ms = now;
             last_uid_size = idSize;
             for (byte i = 0; i < idSize; i++) last_uid[i] = id[i];
-
             prev_node_state = current_node_state;
             return;
         }
@@ -241,8 +325,7 @@ void Search() {
     
     // 2. Check if we just enter a node
     if (current_node_state && !prev_node_state) {
-        
-        // Serial3.println("node");
+        resetPIDState();
         // Notify Python about the node and request next command
         Serial3.println("n");
         
@@ -252,9 +335,6 @@ void Search() {
 
     } 
     else if (!current_node_state) {
-        
-        // Serial3.println("track");
-        // Serial3.print("\n");
         tracking(irState);
     }
     
@@ -298,6 +378,8 @@ bool receive_command() {
         _cmd_queue[2] = NOTHING;
 
         Serial3.println("s");   // 協議 ack
+        MotorWriting(255, 255);
+        delay(200);
         return true;
     }
 
@@ -362,22 +444,4 @@ void execute_command(BT_CMD cmd) {
 }
 
 
-void sendATCommand(const char* command) {
-  Serial3.print(command);
-  waitForResponse("", 1000); 
-}
 
-/**
- * Helper to check response for specific substrings
- */
-bool waitForResponse(const char* expected, unsigned long timeout) {
-  unsigned long start = millis();
-  Serial3.setTimeout(timeout);
-  String response = Serial3.readString();
-  if (response.length() > 0) {
-    Serial.print("HM10 Response: ");
-    Serial.println(response);
-  }
-  return (response.indexOf(expected) != -1);
-}
-/*===========================define function===========================*/

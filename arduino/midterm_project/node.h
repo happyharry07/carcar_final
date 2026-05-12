@@ -1,10 +1,15 @@
 // node.h (non-blocking version)
 
 // Define constants
-const int ir_threshold = 150;   // Threshold for IR sensors
-const int turn_delay = 300;     // Delay before turning (ms)
-const int turn_speed = 150;
-const int fwd_speed = 255;
+const int ir_threshold = 200;   // Threshold for IR sensors
+const int turn_delay = 0;     // Delay before turning (ms)
+// const int turn_speed = 100;
+// const int back_left_speed = -90;
+// const int back_right_speed = 50;
+const int back_left_speed = -50;
+const int back_right_speed = 50;
+const int fwd_speed = 150;
+
 
 // ---- command enum comes from bluetooth.h ----
 // FRONT, LEFT, RIGHT, BACK
@@ -79,6 +84,14 @@ void start_motion(BT_CMD cmd) {
       break;
 
     case LEFT:
+      MotorWriting(0, 0);
+      delay(50);
+      MotorWriting(-50, 130);
+      delay(320);
+      // MotorWriting(-130, 130);
+      // delay(50);
+      // MotorWriting(0, 0);
+      // delay(100);
       motion_type = MOTION_LEFT;
       motion_stage = STAGE_LEFT_FORWARD_DELAY;
       motion_stage_start_ms = millis();
@@ -86,6 +99,14 @@ void start_motion(BT_CMD cmd) {
       break;
 
     case RIGHT:
+      MotorWriting(0, 0);
+      delay(50);
+      MotorWriting(130, -50);
+      delay(320);
+      // MotorWriting(130, -130);
+      // delay(50);
+      // MotorWriting(0, 0);
+      // delay(100);
       motion_type = MOTION_RIGHT;
       motion_stage = STAGE_RIGHT_FORWARD_DELAY;
       motion_stage_start_ms = millis();
@@ -93,6 +114,8 @@ void start_motion(BT_CMD cmd) {
       break;
 
     case BACK:
+      MotorWriting(-130, 70);
+      delay(740);
       motion_type = MOTION_BACK;
       motion_stage = STAGE_BACK_WAIT_ALL_WHITE;
       motion_busy = true;
@@ -118,6 +141,8 @@ void update_motion() {
     case STAGE_FRONT_EXIT_NODE:
       MotorWriting(fwd_speed, fwd_speed);
       if (!IRblack(irState)) {
+        MotorWriting(0, 0);
+        delay(50);
         motion_busy = false;
         motion_type = MOTION_NONE;
         motion_stage = STAGE_IDLE;
@@ -126,21 +151,21 @@ void update_motion() {
 
     // ---------- LEFT ----------
     case STAGE_LEFT_FORWARD_DELAY:
-      MotorWriting(fwd_speed, fwd_speed);
+      MotorWriting(50, 50);
       if (millis() - motion_stage_start_ms >= (unsigned long)turn_delay) {
         motion_stage = STAGE_LEFT_WAIT_ALL_WHITE;
       }
       break;
 
     case STAGE_LEFT_WAIT_ALL_WHITE:
-      MotorWriting(0, turn_speed);  // pivot left
+      MotorWriting(-50, 50);  // pivot left
       if (IRblank(irState)) {
         motion_stage = STAGE_LEFT_WAIT_BACK_TO_LINE;
       }
       break;
 
     case STAGE_LEFT_WAIT_BACK_TO_LINE:
-      MotorWriting(-turn_speed, turn_speed);
+      MotorWriting(-50, 50);
       if (!IRblank(irState)) {
         motion_busy = false;
         motion_type = MOTION_NONE;
@@ -150,21 +175,21 @@ void update_motion() {
 
     // ---------- RIGHT ----------
     case STAGE_RIGHT_FORWARD_DELAY:
-      MotorWriting(fwd_speed, fwd_speed);
+      MotorWriting(50, 50);
       if (millis() - motion_stage_start_ms >= (unsigned long)turn_delay) {
         motion_stage = STAGE_RIGHT_WAIT_ALL_WHITE;
       }
       break;
 
     case STAGE_RIGHT_WAIT_ALL_WHITE:
-      MotorWriting(turn_speed, 0);  // pivot right
+      MotorWriting(50, -50);  // pivot right
       if (IRblank(irState)) {
         motion_stage = STAGE_RIGHT_WAIT_BACK_TO_LINE;
       }
       break;
 
     case STAGE_RIGHT_WAIT_BACK_TO_LINE:
-      MotorWriting(turn_speed, -turn_speed);
+      MotorWriting(50, -50);
       if (!IRblank(irState)) {
         motion_busy = false;
         motion_type = MOTION_NONE;
@@ -174,14 +199,14 @@ void update_motion() {
 
     // ---------- BACK ----------
     case STAGE_BACK_WAIT_ALL_WHITE:
-      MotorWriting(-150, 130);
+      MotorWriting(back_left_speed, back_right_speed);
       if (IRblank(irState)) {
         motion_stage = STAGE_BACK_WAIT_BACK_TO_LINE;
       }
       break;
 
     case STAGE_BACK_WAIT_BACK_TO_LINE:
-      MotorWriting(-150, 130);
+      MotorWriting(back_left_speed, back_right_speed);
       if (!IRblank(irState)) {
         motion_busy = false;
         motion_type = MOTION_NONE;

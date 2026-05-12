@@ -9,22 +9,41 @@ class HM10ESP32Bridge:
         self.log_regex = re.compile(r'bt_com:\s*(.*)')
         # Strips ANSI color codes often sent by ESP-IDF
         self.ansi_regex = re.compile(r'\x1b\[[0-9;]*m')
+        self.ser.reset_input_buffer()
         time.sleep(1) 
 
-    def _read_bt_com_payloads(self):
-        """Reads and cleans all 'bt_com' tagged logs currently in buffer."""
-        if self.ser.in_waiting == 0:
-            return []
-        raw_data = self.ser.read_all().decode('utf-8', errors='ignore')
-        lines = raw_data.splitlines()
+    # def _read_bt_com_payloads(self):
+    #     """Reads and cleans all 'bt_com' tagged logs currently in buffer."""
+    #     if self.ser.in_waiting == 0:
+    #         return []
+    #     raw_data = self.ser.read_all().decode('utf-8', errors='ignore')
+    #     lines = raw_data.splitlines()
+    #     payloads = []
+    #     for line in lines:
+    #         match = self.log_regex.search(line)
+    #         if match:
+    #             # Clean ANSI colors and whitespace
+    #             clean_payload = self.ansi_regex.sub('', match.group(1)).strip()
+    #             payloads.append(clean_payload)
+    #     return payloads
+    
+    def _read_bt_com_payloads(self, max_lines=50):
+        """Reads and cleans 'bt_com' tagged logs line-by-line via readline()."""
         payloads = []
-        for line in lines:
-            match = self.log_regex.search(line)
+
+        for _ in range(max_lines):
+            line = self.ser.readline()  # 依 timeout 等待一行
+            if not line:
+                break  # timeout 沒資料就結束
+
+            text = line.decode('utf-8', errors='ignore').strip()
+            match = self.log_regex.search(text)
             if match:
-                # Clean ANSI colors and whitespace
                 clean_payload = self.ansi_regex.sub('', match.group(1)).strip()
                 payloads.append(clean_payload)
+
         return payloads
+
 
     def set_hm10_name(self, name, timeout=2.0):
         """
